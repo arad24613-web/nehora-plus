@@ -260,6 +260,9 @@ html.kbd .bbar{display:none}
 html:has(main .ov) .bbar{display:none}
 .card.it>a{flex:none;white-space:nowrap;margin-inline-start:auto}.card.it:has(>.it){flex-wrap:wrap}.card.it>.it{flex:1 1 200px;min-width:0}
 .bbar nav button{font-size:min(calc(13px*var(--fsn)),3.6vw)}.bbar .tbb{font-size:min(calc(14.5px*var(--fsn)),4.2vw)}
+.it small.service-warning,.scard p.service-warning{display:block;color:#943500;background:#fff3df;border-inline-start:4px solid #d85a05;padding:8px;border-radius:6px;margin-block:8px;font-weight:700}
+.hc-dark .service-warning,.hc-light .service-warning{background:transparent!important;color:inherit!important;border-color:currentColor!important}
+.scard .service-line{margin:2px 0}
 </style>
 <style id="nh-business-grid">
 .nh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -881,8 +884,15 @@ function Biz({ focus }) {
   })) : h(Empty, { t: focus ? window.__loaded ? "העסק לא נמצא או שאינו מפורסם כרגע." : "טוען את פרטי העסק…" : (q||c!=="הכל") ? "לא נמצאו עסקים מתאימים. נסו חיפוש אחר או בחרו הכל." : "עדיין לא נוספו עסקים. בקרוב יופיעו כאן עסקים ובעלי מקצוע מהמושב והסביבה." }));
 }
 const Simple = ({ title, icon, items, empty }) => /* @__PURE__ */ React.createElement("div", { className: "pg" }, /* @__PURE__ */ React.createElement("h2", null, /* @__PURE__ */ React.createElement(I, { n: icon }), title), items.length ? /* @__PURE__ */ React.createElement("div", { className: "list" }, items.map((x, i) => /* @__PURE__ */ React.createElement("div", { className: "card it", key: i }, /* @__PURE__ */ React.createElement(Ic, { n: icon }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, x.title), /* @__PURE__ */ React.createElement("small", null, x.sub), x.text && x.text !== x.sub && /* @__PURE__ */ React.createElement("small", { style: { whiteSpace: "pre-line" } }, x.text))))) : /* @__PURE__ */ React.createElement(Empty, { t: empty }));
+function serviceDetails(s, tag) {
+  const h = React.createElement;
+  const lines = (value) => String(value || "").split(/\r?\n/).filter(x=>x.trim());
+  const row = (text, key) => h(tag, {key, className: text.trim().startsWith("⚠") ? "service-warning" : "service-line"},
+    text.split(/(\d{1,2}:\d\d\s*[–-]\s*\d{1,2}:\d\d)/g).map((part,i)=>i%2 ? h("bdi",{dir:"ltr",key:i,style:{whiteSpace:"nowrap"}},part) : part));
+  return [...lines(s.hours), ...lines(s.addr), ...lines(s.note)].map(row);
+}
 function Services() {
-  return /* @__PURE__ */ React.createElement("div", { className: "pg" }, /* @__PURE__ */ React.createElement("h2", null, /* @__PURE__ */ React.createElement(I, { n: "Users" }), T("svc_title", "שירותים קהילתיים")), /* @__PURE__ */ React.createElement("div", { className: "list" }, SERVICES.map((s, k) => /* @__PURE__ */ React.createElement("div", { className: "card it", key: k, style: { justifyContent: "space-between" } }, /* @__PURE__ */ React.createElement("div", { className: "it" }, /* @__PURE__ */ React.createElement(Ic, { n: s.i }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, s.n), /* @__PURE__ */ React.createElement("small", null, [s.hours, s.addr].filter(Boolean).join(" · ") || "שעות ופרטים יעודכנו לאחר אימות"), s.note && /* @__PURE__ */ React.createElement("small", null, s.note))), s.phone && /* @__PURE__ */ React.createElement(Call, { phone: s.phone, name: s.n })))));
+  return /* @__PURE__ */ React.createElement("div", { className: "pg" }, /* @__PURE__ */ React.createElement("h2", null, /* @__PURE__ */ React.createElement(I, { n: "Users" }), T("svc_title", "שירותים קהילתיים")), /* @__PURE__ */ React.createElement("div", { className: "list" }, SERVICES.map((s, k) => /* @__PURE__ */ React.createElement("div", { className: "card it", key: k, style: { justifyContent: "space-between" } }, /* @__PURE__ */ React.createElement("div", { className: "it" }, /* @__PURE__ */ React.createElement(Ic, { n: s.i }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, s.n), serviceDetails(s,"small"), !s.hours && !s.addr && !s.note && React.createElement("small",null,"שעות ופרטים יעודכנו לאחר אימות"))), s.phone && /* @__PURE__ */ React.createElement(Call, { phone: s.phone, name: s.n })))));
 }
 function Phones() {
   return /* @__PURE__ */ React.createElement("div", { className: "pg" }, /* @__PURE__ */ React.createElement("h2", null, /* @__PURE__ */ React.createElement(I, { n: "Phone" }), T("tel_title", "טלפונים חשובים")), /* @__PURE__ */ React.createElement("div", { className: "list" }, PHONES.map((p, k) => /* @__PURE__ */ React.createElement("div", { className: "card it", key: k, style: { justifyContent: "space-between" } }, /* @__PURE__ */ React.createElement("div", { className: "it" }, /* @__PURE__ */ React.createElement(Ic, { n: "Shield" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, p.n), (p.hours || p.addr) && /* @__PURE__ */ React.createElement("small", null, [p.hours, p.addr].filter(Boolean).join(" · ")), p.note && /* @__PURE__ */ React.createElement("small", null, p.note))), /* @__PURE__ */ React.createElement(Call, { phone: p.phone, name: p.n })))));
@@ -1069,6 +1079,12 @@ function nhOpenState(hours, now) {
   const m = now.getHours() * 60 + now.getMinutes();
   if (typeof hours === "object") { const day = nhDay(hours, now.getDay()); if (!day) return hours.days ? false : null; hours = day; const f = (x) => String(x).split(":").reduce((a, b) => a * 60 + +b); const o = f(hours.open), c = f(hours.close); return m >= o && m < c; }
   if (/24\s*\/\s*7|24 שעות|סביב השעון/.test(hours)) return true;
+  const week = String(hours).split(/\r?\n/);
+  if (week.length === 7 && week.every((line,i)=>line.replace(/^[•\s]+/,"").startsWith(["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"][i]+":"))) {
+    const today = week[now.getDay()];
+    const ranges = today.split("|").map(nhClock).filter(Boolean);
+    return ranges.length ? ranges.some(([a,b])=>m>=a && m<b) : today.includes("סגור") ? false : null;
+  }
   const r = nhClock(hours);
   return r ? m >= r[0] && m < r[1] : null;
 }
@@ -1685,7 +1701,7 @@ function SimpleShell({ t, focus, go }) {
     const L = EVENTS.filter((e) => !e.date || String(e.date).slice(0, 10) >= t0);
     return /* @__PURE__ */ React.createElement(SimplePage, { title: "אירועים", icon: "Calendar", go }, L.length ? L.map((e) => /* @__PURE__ */ React.createElement("div", { className: "scard", key: e.id }, /* @__PURE__ */ React.createElement("h3", null, e.title), e.sub && /* @__PURE__ */ React.createElement("p", { className: "sd" }, e.sub), e.text && /* @__PURE__ */ React.createElement("p", null, e.text))) : /* @__PURE__ */ React.createElement(Empty, { t: "אין אירועים קרובים כרגע." }));
   }
-  if (t === "svc") return /* @__PURE__ */ React.createElement(SimplePage, { title: "שירותים", icon: "Users", go }, SERVICES.map((s, i) => /* @__PURE__ */ React.createElement("div", { className: "scard", key: i }, /* @__PURE__ */ React.createElement("h3", null, s.n), (s.hours || s.addr) && /* @__PURE__ */ React.createElement("p", null, [s.hours, s.addr].filter(Boolean).join(" · ")), s.note && /* @__PURE__ */ React.createElement("p", null, s.note), /* @__PURE__ */ React.createElement(SCall, { phone: s.phone, name: s.n }))));
+  if (t === "svc") return /* @__PURE__ */ React.createElement(SimplePage, { title: "שירותים", icon: "Users", go }, SERVICES.map((s, i) => /* @__PURE__ */ React.createElement("div", { className: "scard", key: i }, /* @__PURE__ */ React.createElement("h3", null, s.n), serviceDetails(s,"p"), /* @__PURE__ */ React.createElement(SCall, { phone: s.phone, name: s.n }))));
   if (t === "ask") return /* @__PURE__ */ React.createElement(SimplePage, { title: "שאלו אותי", icon: "Chat", go }, /* @__PURE__ */ React.createElement(Chat, { go }));
   if (t === "biz") {
     const F = focus ? BUSINESSES.find((b) => String(b.id) === decodeURIComponent(focus)) : null;
