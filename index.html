@@ -263,6 +263,7 @@ html:has(main .ov) .bbar{display:none}
 .it small.service-warning,.scard p.service-warning{display:block;color:#943500;background:#fff3df;border-inline-start:4px solid #d85a05;padding:8px;border-radius:6px;margin-block:8px;font-weight:700}
 .hc-dark .service-warning,.hc-light .service-warning{background:transparent!important;color:inherit!important;border-color:currentColor!important}
 .scard .service-line{margin:2px 0}
+.nh-jobs{display:grid;gap:14px;margin:16px 0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}.nh-jobs p{margin:8px 0 12px;line-height:1.6}.nh-job h3{margin:4px 0;font-size:1.25em}.nh-jobform .fld>*{min-width:0;width:100%;font-size:max(16px,1em)}.nh-jobs .btn{white-space:normal}.simple .nh-jobs .btn{min-height:56px;font-size:1em}
 </style>
 <style id="nh-business-grid">
 .nh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -842,11 +843,91 @@ function SharePanel({ b }) {
   return /* @__PURE__ */ React.createElement("div", { className: "sharep" }, /* @__PURE__ */ React.createElement("a", { className: "btn", target: "_blank", rel: "noopener noreferrer", href: "https://wa.me/?text=" + encodeURIComponent(msg) }, /* @__PURE__ */ React.createElement(I, { n: "Chat", s: 16 }), "שיתוף בוואטסאפ"), /* @__PURE__ */ React.createElement("button", { className: "btn ghost", onClick: copy }, /* @__PURE__ */ React.createElement(I, { n: ok ? "CheckOk" : "Copy", s: 16 }), ok ? "הקישור הועתק" : "העתקת קישור"));
 }
 let nhReturn=null;
+function jobToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jerusalem",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}
+function jobDate(d){return d.split("-").reverse().join(".")}
+function JobForm({close,success}){
+ const h=React.createElement;
+ const [busy,setBusy]=useState(false),[err,setErr]=useState("");
+ const sending=useRef(false);
+ async function send(e){
+   e.preventDefault();
+   if(sending.current)return;
+   const f=Object.fromEntries(new FormData(e.currentTarget));
+   const phone=f.phone.replace(/[ -]/g,""), wa=f.wa.replace(/[ -]/g,"");
+   if(!/^0([23489][0-9]{7}|[57][0-9]{8})$/.test(phone)||wa&&!/^05[0-9]{8}$/.test(wa))return setErr("יש להזין מספר ישראלי מלא, למשל 0501234567. לוואטסאפ נדרש מספר נייד.");
+   if(f.end<jobToday())return setErr("יש לבחור את היום או תאריך עתידי.");
+   if(f.business.trim().length<2||f.role.trim().length<2||f.details.trim().length<5)return setErr("יש למלא שם עסק, תפקיד ותיאור של לפחות חמישה תווים.");
+   sending.current=true;setBusy(true);setErr("");
+   try{
+    const {data,error}=await window.__sb.rpc("submit_job_post",{p_business:f.business,p_role:f.role,p_details:f.details,p_pay:f.pay,p_phone:phone,p_wa:wa,p_end:f.end,p_hp:f.fax});
+    if(error)throw error;
+    if(data==="ok")success();
+    else setErr(data==="rate"?"נשלחו יותר מדי מודעות. נסו שוב בעוד שעה.":data==="duplicate"?"כבר קיימת מודעה פעילה או ממתינה לתפקיד הזה בעסק עם אותו מספר.":"בדקו את הפרטים, הסירו קישורים ובחרו תאריך תקף.");
+   }catch{setErr("לא ניתן לאשר את השליחה כרגע. בדקו את החיבור ונסו שוב.")}
+   finally{sending.current=false;setBusy(false)}
+ }
+ const field=(name,label,maxLength,opts={})=>h("label",{className:"fld"},label,h(name==="details"?"textarea":"input",{name,maxLength,required:true,...opts}));
+ return h("form",{onSubmit:send,className:"card nh-jobform"},
+ h("h3",null,"פרסום משרה"),h("p",null,"לאחר אישור מנהל, פרטי המשרה ומספרי הקשר יוצגו לכולם. יש לפרסם רק פרטים שיש לכם אישור לשתף."),
+ field("business","שם העסק",90,{minLength:2,autoComplete:"organization"}),
+ field("role","התפקיד המבוקש",100,{minLength:2,placeholder:"לדוגמה, עובד/ת למאפייה"}),
+ field("details","תיאור המשרה והדרישות",1500,{minLength:5,rows:5,placeholder:"מיקום, שעות העבודה והניסיון הנדרש, ללא קישורים"}),
+ field("pay","שכר (לא חובה)",80,{required:false}),
+ field("phone","טלפון ליצירת קשר",16,{type:"tel",dir:"ltr",autoComplete:"tel-national"}),
+ field("wa","מספר נייד לוואטסאפ (לא חובה)",16,{type:"tel",required:false,dir:"ltr",placeholder:"0501234567"}),
+ field("end","יום אחרון לפרסום",undefined,{type:"date",min:jobToday()}),
+ h("input",{name:"fax",type:"text",hidden:true,tabIndex:-1,autoComplete:"off","aria-label":"להשאיר ריק"}),
+ h("p",null,"המודעה תוסר אוטומטית בסוף היום שבחרתם לפי שעון ישראל."),
+ err&&h("p",{role:"alert"},err),
+ h("div",{className:"row",style:{flexWrap:"wrap"}},h("button",{type:"submit",className:"btn",disabled:busy},busy?"שולח…":"שליחה לאישור"),h("button",{type:"button",className:"btn ghost",disabled:busy,onClick:close},"ביטול")));
+}
+function JobBoard({q=""}){
+ const h=React.createElement;
+ const [rows,setRows]=useState(null),[err,setErr]=useState(false),[mode,setMode]=useState("list"),[today,setToday]=useState(jobToday);
+ const head=useRef(null);
+ function change(next){setMode(next);requestAnimationFrame(()=>head.current?.focus())}
+ useEffect(()=>{
+   let dead=false,busy=false;
+   async function reload(){
+     if(dead||document.hidden)return;
+     setToday(jobToday());
+     if(busy)return;
+     busy=true;
+     try{
+       const {data,error}=await window.__sb.from("job_posts").select("id,business_name,role_title,details,pay,phone,whatsapp,end_date").eq("status","approved").order("created_at",{ascending:false});
+       if(error)throw error;
+       if(!dead){setRows(data);setErr(false)}
+     }catch{if(!dead)setErr(true)}
+     finally{busy=false}
+   }
+   reload();
+   const timer=setInterval(reload,30000),clock=setInterval(()=>{if(!document.hidden)setToday(jobToday())},1000);
+   document.addEventListener("visibilitychange",reload);window.addEventListener("online",reload);
+   return ()=>{dead=true;clearInterval(timer);clearInterval(clock);document.removeEventListener("visibilitychange",reload);window.removeEventListener("online",reload)}
+ },[]);
+ const list=(rows||[]).filter(j=>j.end_date>=today&&[j.business_name,j.role_title,j.details].join(" ").toLowerCase().includes(q.trim().toLowerCase()));
+ return h("section",{className:"nh-jobs","aria-label":"דרושים"},
+ h("div",{className:"row",style:{justifyContent:"space-between",flexWrap:"wrap"}},
+ h("h2",{ref:head,tabIndex:-1,style:{margin:0}},"דרושים"),
+ mode!=="form"&&h("button",{type:"button",className:"btn",onClick:()=>change("form")},h(I,{n:"Plus",s:18}),"פרסום משרה")),
+ mode==="form"?h(JobForm,{close:()=>change("list"),success:()=>change("sent")}):h(React.Fragment,null,
+ mode==="sent"&&h("p",{className:"card",role:"status"},"המודעה התקבלה וממתינה לאישור מנהל. היא תופיע כאן לאחר האישור."),
+ err&&h("p",{role:"alert"},"לא הצלחנו לעדכן את המשרות. ננסה שוב אוטומטית."),
+ !rows&&!err?h("p",{role:"status"},"טוען משרות…"):rows&&!list.length?h("p",{className:"card"},q.trim()?"לא נמצאו משרות בחיפוש הזה.":"אין כרגע משרות פתוחות. מחפשים עובדים? פרסמו כאן משרה."):null,
+ list.map(j=>h("article",{className:"card nh-job",key:j.id},
+ h("strong",null,j.business_name),h("h3",null,j.role_title),
+ h("p",{style:{whiteSpace:"pre-line"}},j.details),
+ j.pay&&h("p",null,"שכר: ",j.pay),
+ h("p",null,"בתוקף עד ",h("bdi",{dir:"ltr"},jobDate(j.end_date))," כולל"),
+ h("div",{className:"row",style:{flexWrap:"wrap"}},h(Call,{phone:j.phone,name:j.business_name}),j.whatsapp&&h("a",{className:"btn ghost",href:waHref({wa:j.whatsapp}),target:"_blank",rel:"noopener noreferrer","aria-label":"וואטסאפ עם "+j.business_name},"וואטסאפ"),h("bdi",{dir:"ltr"},j.phone))))));
+}
 function Biz({ focus }) {
+
   const h=React.createElement, saved=!focus && nhReturn;
   const [limit,setLimit]=useState(saved?.limit || 12);
   const [q, setQ] = useState(saved?.q || ""), [c, setC] = useState(saved?.c || "הכל"), [rv, setRv] = useState(null), [done, setDone] = useState(false), [st, setSt] = useState(0), [nm, setNm] = useState(""), [tx, setTx] = useState(""), [add, setAdd] = useState(false), [sh, setSh] = useState(null);
   const F = focus ? BUSINESSES.find((b) => String(b.id) === decodeURIComponent(focus)) : null;
+  const jobs=!focus&&c==="דרושים";
   const L = focus ? F ? [F] : [] : BUSINESSES.filter((b) => (c === "הכל" || b.cat === c) && [b.name,b.desc,b.area,b.cat].join(" ").toLowerCase().includes(q.trim().toLowerCase()));
   const large=useA11y().simple || document.documentElement.style.getPropertyValue("--fs")*1>=1.65;
   useEffect(()=>{
@@ -863,9 +944,9 @@ function Biz({ focus }) {
       h("span",{className:"nh-desc"},(b.desc||"").trim()||[b.cat,b.area].filter(Boolean).join(" · ")),
       h("span",{className:"nh-open"},"לפרטים נוספים ←")));
   }
-  return h("div", { className: "pg" }, h("h2", null, h(I, { n: "Store" }), T("biz_title", "עסקים ובעלי מקצוע")), h("button", { className: "addbiz", onClick: () => setAdd(true) }, h("span", { className: "pl" }, h(I, { n: "Plus", s: 20 })), h("span", null, h("b", null, "הוספת עסק לאתר"), h("small", null, "בעלי עסקים ובעלי מקצוע מהמושב: השאירו פרטים והעסק יפורסם לאחר אישור"))), add && h(AddBiz, { onClose: () => setAdd(false) }), focus && h("div", { className: "row", style: { marginBottom: 10 } }, h("button", { className: "btn ghost", onClick: () => {
+  return h("div", { className: "pg" }, h("h2", null, h(I, { n: "Store" }), T("biz_title", "עסקים ובעלי מקצוע")), !jobs && h("button", { className: "addbiz", onClick: () => setAdd(true) }, h("span", { className: "pl" }, h(I, { n: "Plus", s: 20 })), h("span", null, h("b", null, "הוספת עסק לאתר"), h("small", null, "בעלי עסקים ובעלי מקצוע מהמושב: השאירו פרטים והעסק יפורסם לאחר אישור"))), add && h(AddBiz, { onClose: () => setAdd(false) }), focus && h("div", { className: "row", style: { marginBottom: 10 } }, h("button", { className: "btn ghost", onClick: () => {
     location.hash = "biz";
-  } }, h(I, { n: "Store", s: 16 }), "לכל העסקים")), !focus && h(React.Fragment, null, h("div", { className: "card", style: { padding: 10 } }, h("div", { className: "row" }, h("span", { className: "ic", style: { background: "none" } }, h(I, { n: "Search" })), h("input", { style: { flex: 1, border: 0, background: "none" }, value: q, type: "search", "aria-label": "חיפוש עסקים לפי שם או מילת מפתח", onChange: (e) => {setQ(e.target.value);setLimit(12)}, placeholder: "חיפוש לפי שם או מילת מפתח" }))), h("div", { className: "chips" }, BIZ_CATS.map((k) => h("button", { key: k, className: "chip" + (c === k ? " on" : ""), "aria-pressed": c === k, onClick: () => {setC(k);setLimit(12)} }, k)))), L.length ? !focus ? h(React.Fragment,null,
+  } }, h(I, { n: "Store", s: 16 }), "לכל העסקים")), !focus && h(React.Fragment, null, h("div", { className: "card", style: { padding: 10 } }, h("div", { className: "row" }, h("span", { className: "ic", style: { background: "none" } }, h(I, { n: "Search" })), h("input", { style: { flex: 1, border: 0, background: "none" }, value: q, type: "search", "aria-label": jobs?"חיפוש משרות":"חיפוש עסקים לפי שם או מילת מפתח", onChange: (e) => {setQ(e.target.value);setLimit(12)}, placeholder: jobs?"חיפוש לפי תפקיד או עסק":"חיפוש לפי שם או מילת מפתח" }))), h("div", { className: "chips" }, [BIZ_CATS[0],"דרושים",...BIZ_CATS.slice(1)].map((k) => h("button", { key: k, className: "chip" + (c === k ? " on" : ""), "aria-pressed": c === k, onClick: () => {if(k==="דרושים"||jobs)setQ("");setC(k);setLimit(12)} }, k)))), jobs ? h(JobBoard,{q}) : L.length ? !focus ? h(React.Fragment,null,
  h("div",{className:"nh-grid"+(large?" nh-large":"")},L.slice(0,limit).map(tile)),
  limit<L.length && h("button",{type:"button",className:"btn nh-more",onClick:()=>{const next=L[limit];setLimit(limit+12);requestAnimationFrame(()=>document.getElementById("nh-biz-"+next.id)?.focus())}},"הצג עוד עסקים")) : h("div", { className: "list" }, L.map((b) => {
     const o = isOpen(b.hours);
@@ -1690,6 +1771,7 @@ function SimpleHome({ go }) {
   return /* @__PURE__ */ React.createElement("div", { className: "pg sp" }, /* @__PURE__ */ React.createElement("img", { className: "logo", src: window.__logo || LOGO, alt: "נהורה+ כל המושבים במקום אחד" }), /* @__PURE__ */ React.createElement("h2", { className: "sh", style: { justifyContent: "center" } }, "מה תרצו לראות?"), /* @__PURE__ */ React.createElement("div", { className: "slist" }, /* @__PURE__ */ React.createElement(SBtn, { icon: "Phone", onClick: () => go("tel"), sub: "חיוג ישיר בלחיצה" }, "טלפונים חשובים"), /* @__PURE__ */ React.createElement(SBtn, { icon: "Megaphone", onClick: () => go("news"), sub: "מה חדש במושב" }, "הודעות ועדכונים"), /* @__PURE__ */ React.createElement(SBtn, { icon: "Calendar", onClick: () => go("events"), sub: "אירועים ופעילויות" }, "אירועים"), /* @__PURE__ */ React.createElement(SBtn, { icon: "Store", onClick: () => go("biz"), sub: "בעלי מקצוע וחנויות" }, "עסקים"), /* @__PURE__ */ React.createElement(SBtn, { icon: "Users", onClick: () => go("svc"), sub: "מרפאה, מזכירות ועוד" }, "שירותים"), /* @__PURE__ */ React.createElement(SBtn, { icon: "Chat", onClick: () => go("ask"), sub: "כתבו שאלה וקבלו תשובה" }, "שאלו אותי")), /* @__PURE__ */ React.createElement("button", { type: "button", className: "sback alt", onClick: () => setA11y({ simple: false }) }, "חזרה לתצוגה הרגילה"));
 }
 function SimpleShell({ t, focus, go }) {
+  const [showJobs,setShowJobs]=useState(false);
   const [q, setQ] = useState("");
   if (t === "tel") return /* @__PURE__ */ React.createElement(SimplePage, { title: "טלפונים חשובים", icon: "Phone", go }, PHONES.length ? PHONES.map((p, i) => /* @__PURE__ */ React.createElement("div", { className: "scard", key: i }, /* @__PURE__ */ React.createElement("h3", null, p.n), (p.hours || p.addr) && /* @__PURE__ */ React.createElement("p", null, [p.hours, p.addr].filter(Boolean).join(" · ")), p.note && /* @__PURE__ */ React.createElement("p", null, p.note), /* @__PURE__ */ React.createElement(SCall, { phone: p.phone, name: p.n }))) : /* @__PURE__ */ React.createElement(Empty, { t: "עדיין לא הוזנו טלפונים." }));
   if (t === "news" || t === "ads") {
@@ -1705,9 +1787,10 @@ function SimpleShell({ t, focus, go }) {
   if (t === "ask") return /* @__PURE__ */ React.createElement(SimplePage, { title: "שאלו אותי", icon: "Chat", go }, /* @__PURE__ */ React.createElement(Chat, { go }));
   if (t === "biz") {
     const F = focus ? BUSINESSES.find((b) => String(b.id) === decodeURIComponent(focus)) : null;
+    if(!F&&showJobs)return React.createElement(SimplePage,{title:"עסקים",icon:"Store",go},React.createElement("button",{className:"btn ghost",onClick:()=>setShowJobs(false)},"חזרה לעסקים"),React.createElement(JobBoard));
     const nq = nhNorm(q);
     const L = F ? [F] : BUSINESSES.filter((b) => !nq || nhNorm([b.name, b.cat, b.desc, b.area].join(" ")).includes(nq));
-    return /* @__PURE__ */ React.createElement(SimplePage, { title: "עסקים", icon: "Store", go }, !F && /* @__PURE__ */ React.createElement("label", { className: "sfld" }, "חיפוש עסק", /* @__PURE__ */ React.createElement("input", { className: "sin", value: q, onChange: (e) => setQ(e.target.value), placeholder: "למשל: שרברב" })), L.length ? L.map((b) => {
+    return /* @__PURE__ */ React.createElement(SimplePage, { title: "עסקים", icon: "Store", go }, !F && React.createElement("button",{className:"btn",style:{marginBottom:12},onClick:()=>setShowJobs(true)},"דרושים ופרסום משרה"), !F && /* @__PURE__ */ React.createElement("label", { className: "sfld" }, "חיפוש עסק", /* @__PURE__ */ React.createElement("input", { className: "sin", value: q, onChange: (e) => setQ(e.target.value), placeholder: "למשל: שרברב" })), L.length ? L.map((b) => {
       const o = isOpen(b.hours);
       return /* @__PURE__ */ React.createElement("div", { className: "scard", key: b.id }, /* @__PURE__ */ React.createElement("h3", null, b.name), /* @__PURE__ */ React.createElement("p", { className: "sd" }, b.cat, b.area ? " · " + b.area : ""), b.desc && /* @__PURE__ */ React.createElement("p", null, b.desc), b.hours && /* @__PURE__ */ React.createElement(BizHours, { b, start: !!F }), b.website && /* @__PURE__ */ React.createElement("a", { className: "scall", href: b.website, target: "_blank", rel: "noopener noreferrer", "aria-label": "לאתר העסק " + b.name + " (נפתח בחלון חדש)" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("b", null, "לאתר העסק"))), /* @__PURE__ */ React.createElement(SCall, { phone: b.phone, name: b.name }));
     }) : /* @__PURE__ */ React.createElement(Empty, { t: BUSINESSES.length ? "לא נמצא עסק שמתאים לחיפוש." : "עדיין לא נוספו עסקים." }));
